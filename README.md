@@ -13,7 +13,7 @@ A Raspberry Pi plant-monitoring system. It reads a DHT11 temperature/humidity se
   - Hourly: temperature, humidity and VPD.
   - Daily: the photo plus the day's average climate.
   - Daily: a Gemini 2.5 Flash assessment covering visual health, climate analysis and recommendations.
-  - Weekly: a looping growth GIF built from every daily photo, with each frame labelled by date.
+  - Weekly: a looping growth GIF spanning the whole photo history, with each frame labelled by date. Recent frames stay at full quality; older ones are sampled more sparsely, and the GIF is shrunk if needed to stay under ~7 MB (Discord's webhook upload limit).
 - **S3 backup** (optional): Each daily photo and weekly GIF is copied to an AWS S3 bucket.
 - **AWS IoT Core** (optional): Each hourly reading is published over MQTT, and an IoT Rule stores it in DynamoDB.
 - **AWS Lambda** (optional): When a daily photo lands in S3, a Lambda function asks Gemini for a health report and posts it to Discord.
@@ -93,7 +93,7 @@ The `data/` directory, the SQLite database (`data/plant_monitor.db`), and the ph
 | `python -m src.main` | Reads the DHT11, stores the reading, and posts it to the sensor webhook |
 | `python -m src.main --photo` | Captures a webcam photo and posts it with today's climate averages |
 | `python -m src.main --ai` | Sends the latest photo and today's averages to Gemini and posts the structured assessment |
-| `python -m src.main --animation` | Builds a GIF from every daily photo (at least 2 are needed), saves it to `data/animations/`, and posts it |
+| `python -m src.main --animation` | Builds a size-capped GIF spanning all daily photos (at least 2 are needed), saves it to `data/animations/`, and posts it |
 
 The hardware modules can also be run on their own for a quick check:
 
@@ -470,7 +470,7 @@ The tests cover:
 - **Dashboard**: the page renders with an empty database, with readings but no photo, and with both.
 - **Sensor**: VPD maths, reads and cleanup, and importing without the hardware libraries.
 - **Parsing**: extracting JSON from Gemini and Discord responses.
-- **Animation**: photo collection and ordering, GIF output, and skipping unreadable images.
+- **Animation**: photo collection and ordering, GIF output, the size cap on long histories, and skipping unreadable images.
 - **IoT publishing**: message shape, ISO timestamp, topic and QoS, and failed connections returning `False` (the MQTT connection is mocked).
 - **Lambda Gemini report**: skipping undated and backfilled photos, averaging DynamoDB readings, the Gemini request and response, retrying when Gemini is busy, the Discord multipart upload, and the handler (all AWS and HTTP calls are mocked).
 - **S3 backup**: object key and content type, and failed uploads returning `None` (the S3 client is mocked, so no AWS account is needed).
