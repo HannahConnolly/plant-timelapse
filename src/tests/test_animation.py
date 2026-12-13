@@ -1,10 +1,12 @@
+import os
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from PIL import Image
 
+from src.services import animation
 from src.services.animation import collect_photos, create_growth_animation
 
 
@@ -39,6 +41,47 @@ class TestGrowthAnimation(unittest.TestCase):
         photos = [(date(2026, 9, 1), self.photos_dir / "demo.jpg")]
 
         self.assertIsNone(create_growth_animation(photos, self.photos_dir / "bad.gif"))
+
+
+class TestGrowthAnimationSizeCap(unittest.TestCase):
+    """Regression: the weekly GIF outgrew Discord's webhook upload limit (413)."""
+
+    def test_large_history_stays_under_cap_and_keeps_ends(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            start = date(2026, 9, 13)
+            photos = []
+            for i in range(120):
+                d = start + timedelta(days=i)
+                # Noisy frames compress poorly, like real photos of a plant
+                img = Image.frombytes("RGB", (800, 600), os.urandom(800 * 600 * 3))
+                path = tmp / f"{d.strftime(animation.PHOTO_DATE_FORMAT)}.jpg"
+                img.save(path, quality=85)
+                photos.append((d, path))
+
+            output = create_growth_animation(photos, tmp / "out" / "growth.gif")
+
+            self.assertLessEqual(output.stat().st_size, animation.MAX_GIF_BYTES)
+            with Image.open(output) as gif:
+                self.assertGreater(gif.n_frames, 2)
+                self.assertLess(gif.n_frames, 120)
+                gif.seek(gif.n_frames - 1)
+                self.assertEqual(gif.info["duration"], 2000)  # last frame kept, with its hold
+
+    def test_small_history_is_not_thinned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            photos = []
+            for i in range(5):
+                d = date(2026, 9, 13) + timedelta(days=i)
+                path = tmp / f"{d.strftime(animation.PHOTO_DATE_FORMAT)}.jpg"
+                Image.new("RGB", (800, 600), (0, 80, 0)).save(path)
+                photos.append((d, path))
+
+            output = create_growth_animation(photos, tmp / "growth.gif")
+
+            with Image.open(output) as gif:
+                self.assertEqual(gif.n_frames, 5)
 
 
 if __name__ == "__main__":
